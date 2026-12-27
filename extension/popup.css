@@ -1,0 +1,10 @@
+body { margin: 0; width: 246px; padding: 14px; font: 14px/1.5 "Microsoft YaHei", sans-serif; color: #202739 }
+header, button { display: flex; align-items: center; gap: 10px }
+header { padding: 0 4px 13px; font-size: 17px }
+button { width: 100%; padding: 9px 11px; border: none; border-radius: 6px; cursor: pointer; font: inherit; background: white; color: #374154 }
+button:hover { background: #eef3ff }
+.primary { background: #386cf4; color: white; margin-bottom: 6px }
+.primary:hover { background: #295ce8 }
+#settings { margin-left: auto; width: 32px; padding: 7px }
+input { padding: 9px; width: 100%; border: 1px solid #ccd3e3; border-radius: 6px; margin: 7px 0 12px; box-sizing: border-box }
+p { font-size: 12px; color: #697488; margin: 8px 4px 0; overflow-wrap: anywhere }

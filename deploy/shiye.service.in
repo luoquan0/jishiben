@@ -1,0 +1,32 @@
+[Unit]
+Description=Shiye Notes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=shiye-notes
+StateDirectoryMode=0700
+WorkingDirectory=/opt/shiye-notes
+LoadCredential=tls.key:/opt/shiye-notes/server.key
+ExecStart=/opt/shiye-notes/shiye -open=false -listen LISTEN_ADDRESS -data /var/lib/shiye-notes -cert /opt/shiye-notes/server.crt -key %d/tls.key
+UMask=0077
+Restart=on-failure
+RestartSec=5
+MemoryMax=96M
+Environment=GOMEMLIMIT=64MiB
+TasksMax=32
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

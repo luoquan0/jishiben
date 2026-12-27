@@ -1,0 +1,19 @@
+{
+  "name": "拾页笔记",
+  "short_name": "拾页",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f4f7fc",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "新建笔记", "url": "/#new" },
+    { "name": "今日清单", "url": "/#daily" },
+    { "name": "私密笔记", "url": "/#private" }
+  ]
+}

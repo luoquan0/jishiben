@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "拾页笔记 · 快速记录",
+  "description": "新建笔记、打开今日清单，或把当前网页保存到自己的拾页笔记。",
+  "version": "1.0.0",
+  "permissions": ["storage", "activeTab"],
+  "icons": { "16": "icon-16.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "action": {
+    "default_title": "拾页笔记",
+    "default_popup": "popup.html"
+  }
+}

@@ -1,0 +1,14 @@
+/node_modules/
+/dist/
+/out/
+/data/
+/test-results/
+/.pnpm-store/
+*.pem
+*.key
+*.crt
+*.exe
+*.log
+.env*
+Thumbs.db
+.DS_Store

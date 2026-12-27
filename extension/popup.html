@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>拾页笔记</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="icon-48.png" alt="" width="27" height="27">
+    <strong>拾页笔记</strong>
+    <button id="settings" title="服务地址" aria-label="服务地址"></button>
+  </header>
+  <form hidden>
+    <label>服务地址<input type="url" required name="url" placeholder="https://"></label>
+    <button type="submit" class="primary">保存地址</button>
+  </form>
+  <main>
+    <button data-intent="new" class="primary">新建笔记</button>
+    <button data-intent="daily">今日清单</button>
+    <button data-intent="private">私密笔记</button>
+    <button data-intent="clip">收藏当前网页</button>
+    <button data-intent="">全部笔记</button>
+  </main>
+  <p role="status"></p>
+</body>
+</html>
