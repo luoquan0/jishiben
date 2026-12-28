@@ -17,6 +17,7 @@ const views = [
 const sorts = ['最近编辑', '最早编辑', '最近创建', '标题顺序']
 let sort = Number(localStorage.getItem('shiye.sort')) || 0
 let view = 'all', selected = localStorage.getItem('shiye.selected'), editor, statusText = '已保存'
+let batch = null
 const folded = new Set()
 const current = () => book.notes.find(n => n.id === selected)
 const folder = id => book.folders.find(f => f.id === id)
@@ -61,8 +62,9 @@ function visible() {
   })
 }
 function chip(t, action = 'view') {
-  return `<button class="chip color-${t.color}" data-action="${action}" data-id="${t.id}">
-    ${icon('Hash', 13)}<span>${escape(t.name)}</span></button>`
+  const content = `${icon('Hash', 13)}<span>${escape(t.name)}</span>`
+  if (!action) return `<span class="chip color-${t.color}">${content}</span>`
+  return `<button class="chip color-${t.color}" data-action="${action}" data-id="${t.id}">${content}</button>`
 }
 
 function drawNav() {
@@ -82,29 +84,51 @@ function drawNav() {
     ${group('tags', '标签', `<div class="nav-tags">${book.tags.map(t =>
       `<button class="color-${t.color} ${view === t.id ? 'selected' : ''}" data-action="view" data-id="${t.id}">${icon('Hash', 16)}<span>${escape(t.name)}</span></button>`).join('')}</div>`)}`
 }
+function updateBatch() {
+  const total = $('#notes').getElementsByClassName('batch-check').length
+  const all = $('#batch-all')
+  all.disabled = !total
+  all.checked = total > 0 && batch.size === total
+  all.indeterminate = batch.size > 0 && batch.size < total
+  $('#batch-count').textContent = `已选 ${batch.size} 篇`
+  $('[data-action=batch-apply]').disabled = !batch.size
+}
 function drawList() {
   const notes = visible()
-  $('#view-name').innerHTML = `${escape(label())}${folder(view) || tag(view) ? button('edit-current', '编辑分类', 'Pencil', '', 15) : ''}`
+  $('#view-name').innerHTML = `<span>${escape(label())}</span>${folder(view) || tag(view) ? button('edit-current', '编辑分类', 'Pencil', '', 15) : ''}`
   $('[data-action=reset]').hidden = !query.value
+  $('[data-action=batch]').disabled = !batch && !notes.length
+  $('[data-action=batch]').setAttribute('aria-pressed', String(!!batch))
+  $('#batch-bar').hidden = !batch
+  if (batch) {
+    batch = new Set(notes.filter(n => batch.has(n.id)).map(n => n.id))
+    const apply = $('[data-action=batch-apply]')
+    apply.className = view === 'trash' ? 'link' : 'danger'
+    apply.innerHTML = view === 'trash' ? `${icon('RotateCcw', 16)}恢复` : `${icon('Trash2', 16)}删除`
+  }
   $('#notes').innerHTML = notes.map(n => {
     const { preview, total, done } = meta(n)
     const labels = n.tags.map(tag).filter(Boolean).slice(0, 2)
+    const title = escape(n.title || '无标题笔记')
+    const text = `<span class="snippet-title">${n.secret ? icon('LockKeyhole', 15) : ''}<strong>${title}</strong>
+        ${n.pinned ? icon('Pin', 15) : ''}</span>
+      <span class="preview">${n.secret ? '内容已加密' : escape(preview || '暂无内容')}</span>`
+    const info = `<time>${relative(n.updated)}</time>
+      ${labels.map(t => chip(t, batch ? null : 'view')).join('')}
+      ${view === 'tasks' ? `<span class="ratio">${done}/${total}</span>` : ''}`
+    if (batch) return `<label class="snippet batch-note" data-id="${n.id}">
+      <input class="batch-check" type="checkbox" value="${n.id}" aria-label="${title}" ${batch.has(n.id) ? 'checked' : ''}>
+      <span>${text}<span class="snippet-meta">${info}</span></span>
+    </label>`
     return `<article class="snippet ${selected === n.id ? 'selected' : ''}" data-id="${n.id}">
-      <button class="open-note" data-action="open" data-id="${n.id}">
-        <span class="snippet-title">${n.secret ? icon('LockKeyhole', 15) : ''}<strong>${escape(n.title || '无标题笔记')}</strong>
-          ${n.pinned ? icon('Pin', 15) : ''}</span>
-        <span class="preview">${n.secret ? '内容已加密' : escape(preview || '暂无内容')}</span>
-      </button>
-      <div class="snippet-meta" data-action="open" data-id="${n.id}">
-        <time>${relative(n.updated)}</time>
-        ${labels.map(t => chip(t)).join('')}
-        ${view === 'tasks' ? `<span class="ratio">${done}/${total}</span>` : ''}
-      </div>
+      <button class="open-note" data-action="open" data-id="${n.id}">${text}</button>
+      <div class="snippet-meta" data-action="open" data-id="${n.id}">${info}</div>
       <button class="snippet-more icon-button" data-action="snippet-more" data-id="${n.id}" title="笔记操作" aria-label="笔记操作">${icon('Ellipsis', 16)}</button>
     </article>`
   }).join('') || `<div class="empty">${icon(query.value ? 'Search' : 'NotebookPen', 34)}
     <p>${query.value ? '没有找到相关笔记' : view === 'trash' ? '回收站为空' : '这里还没有笔记'}</p>
     ${query.value ? '<button data-action="reset">清空搜索</button>' : view === 'trash' ? '' : '<button data-action="new">新建笔记</button>'}</div>`
+  if (batch) updateBatch()
 }
 function status(text, error) {
   statusText = text
@@ -187,6 +211,7 @@ function changed(note) {
 }
 
 function navigate(id) {
+  batch = null
   query.value = ''
   view = id
   root.classList.remove('nav-open', 'reading', 'focused')
@@ -195,6 +220,7 @@ function navigate(id) {
 }
 
 function openNote(id, focus = false) {
+  batch = null
   selected = id
   root.classList.add('reading')
   refresh()
@@ -261,7 +287,7 @@ function changeLabel(key, item, attach) {
       if (isFolder && n.folder === item.id) n.folder = ''
       if (!isFolder) n.tags = n.tags.filter(id => id !== item.id)
     }
-    if (view === item.id) view = 'all'
+    if (view === item.id) { batch = null; view = 'all' }
     save()
     refresh()
   }, true)
@@ -297,6 +323,32 @@ function archive(note) {
   changed(note)
   refresh()
   notify(note.deleted ? '已移入回收站' : '已恢复笔记')
+}
+function applyBatch() {
+  if (!batch?.size) return
+  const restore = view === 'trash'
+  const ids = new Set(batch)
+  const count = `${ids.size} 篇笔记`
+  const message = restore ? `确定恢复选中的 ${count}？` : `确定将选中的 ${count} 移入回收站？之后可以恢复。`
+  ask(restore ? '批量恢复' : '批量删除', message, restore ? '恢复' : '移入回收站', () => {
+    const targets = visible().filter(n => ids.has(n.id) && !!n.deleted === restore)
+    if (targets.length !== ids.size) throw Error('列表已变化，请重新选择笔记')
+    const before = book.notes
+    const updated = Date.now()
+    book.notes = before.map(n => {
+      if (!ids.has(n.id)) return n
+      const next = { ...n, deleted: !restore, updated }
+      delete next.sample
+      return next
+    })
+    if (!save()) {
+      book.notes = before
+      throw Error('未能保存，批量操作已取消')
+    }
+    batch = null
+    refresh()
+    notify(restore ? `已恢复 ${count}` : `已将 ${count} 移入回收站`)
+  }, !restore)
 }
 function remove(note) {
   ask('永久删除', `确定永久删除“${note.title || '无标题笔记'}”？此操作无法撤销。`, '永久删除', () => {
@@ -371,6 +423,9 @@ const actions = {
   sync: syncDialog,
   theme: () => theme(!document.documentElement.classList.contains('dark')),
   density: () => compact(!root.classList.contains('compact')),
+  batch: () => { batch = batch ? null : new Set(); drawList() },
+  'batch-cancel': () => { batch = null; drawList(); $('[data-action=batch]').focus() },
+  'batch-apply': applyBatch,
   view: el => navigate(el.dataset.id),
   fold: el => {
     const { id } = el.dataset
@@ -387,7 +442,7 @@ const actions = {
     localStorage.setItem('shiye.sort', String(sort))
     drawList()
   }, sort === i])),
-  reset: () => { query.value = ''; refresh(); query.focus() },
+  reset: () => { batch?.clear(); query.value = ''; refresh(); query.focus() },
   open: el => openNote(el.dataset.id),
   'snippet-more': el => more(el, book.notes.find(n => n.id === el.dataset.id)),
   back: () => root.classList.remove('reading', 'focused'),
@@ -416,8 +471,24 @@ root.addEventListener('click', e => {
   const action = actions[target.dataset.action]
   if (typeof action === 'function') action(target)
 })
-query.oninput = () => refresh(true)
+query.oninput = () => { batch?.clear(); refresh(true) }
+$('#batch-all').onchange = e => {
+  batch.clear()
+  for (const box of document.querySelectorAll('#notes .batch-check')) {
+    box.checked = e.target.checked
+    if (box.checked) batch.add(box.value)
+  }
+  updateBatch()
+}
+$('#notes').onchange = e => {
+  const box = e.target
+  if (!batch || !box.matches('.batch-check')) return
+  if (box.checked) batch.add(box.value)
+  else batch.delete(box.value)
+  updateBatch()
+}
 $('#notes').oncontextmenu = e => {
+  if (batch) return
   const el = e.target.closest('.snippet')
   if (el) {
     e.preventDefault()
@@ -438,6 +509,7 @@ document.addEventListener('keydown', e => {
     closeMenu()
     if (root.classList.contains('focused')) focusMode()
     else if (root.classList.contains('nav-open')) root.classList.remove('nav-open')
+    else if (batch) actions['batch-cancel']()
     else if (document.activeElement === query) actions.reset()
     else if (phone.matches) actions.back()
   }
@@ -470,7 +542,7 @@ for (const el of document.querySelectorAll('[data-icon]')) {
 }
 theme(localStorage.getItem('shiye.theme') === 'dark')
 compact(localStorage.getItem('shiye.compact') === 'true')
-watch(() => { closeMenu(); closeDialog(); refresh() }, status)
+watch(() => { batch = null; closeMenu(); closeDialog(); refresh() }, status)
 refresh()
 handleLaunch()
 addEventListener('hashchange', handleLaunch)

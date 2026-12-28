@@ -36,6 +36,7 @@
       <header class="list-header">
         <button data-action="nav" class="icon-button show-nav" aria-label="打开侧栏" data-icon="Menu"></button>
         <h1 id="view-name">全部笔记</h1>
+        <button data-action="batch" class="icon-button" aria-label="多选笔记" aria-pressed="false" data-icon="SquareCheck"></button>
         <button data-action="sort" class="icon-button" aria-label="排序方式" data-icon="ArrowDownWideNarrow"></button>
         <button data-action="density" class="icon-button" aria-label="紧凑列表" data-icon="ListFilter"></button>
         <button data-action="new-menu" class="icon-button mobile-new" aria-label="新建笔记" data-icon="SquarePen"></button>
@@ -44,6 +45,12 @@
         <i data-icon="Search"></i>
         <input id="query" type="text" autocomplete="off" placeholder="搜索笔记..." aria-label="搜索笔记">
         <button class="icon-button" data-action="reset" aria-label="清空搜索" data-icon="X" hidden></button>
+      </div>
+      <div id="batch-bar" hidden>
+        <label><input id="batch-all" type="checkbox">全选</label>
+        <span id="batch-count" role="status"></span>
+        <button data-action="batch-apply" disabled></button>
+        <button data-action="batch-cancel" class="icon-button" aria-label="取消多选" data-icon="X"></button>
       </div>
       <div id="notes"></div>
     </section>
