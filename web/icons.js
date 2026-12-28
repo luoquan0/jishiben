@@ -8,7 +8,7 @@ import {
   Maximize2, Menu, Minimize2, Minus, Moon, NotebookPen, PanelLeftClose, Pencil,
   Pin, PinOff, Plus, Quote, Redo2, RefreshCw, RotateCcw, Rows3, Search, Settings,
   ShieldCheck, SquareCheck, SquarePen, Star, Strikethrough, Sun, Tag, Trash2,
-  Underline, Undo2, UnlockKeyhole, Upload, X, createElement,
+  Type, Underline, Undo2, UnlockKeyhole, Upload, X, createElement,
 } from 'lucide'
 
 const icons = {
@@ -21,7 +21,7 @@ const icons = {
   Maximize2, Menu, Minimize2, Minus, Moon, NotebookPen, PanelLeftClose, Pencil,
   Pin, PinOff, Plus, Quote, Redo2, RefreshCw, RotateCcw, Rows3, Search, Settings,
   ShieldCheck, SquareCheck, SquarePen, Star, Strikethrough, Sun, Tag, Trash2,
-  Underline, Undo2, UnlockKeyhole, Upload, X,
+  Type, Underline, Undo2, UnlockKeyhole, Upload, X,
 }
 const cache = new Map()
 export function icon(name, size = 18) {

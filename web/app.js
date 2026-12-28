@@ -4,7 +4,7 @@ import { uid, checklist, daily, newNote, documentOf, paragraph, summary } from '
 import { book, save, watch, sync, unsaved, conflict } from './storage.js'
 import { makeEditor, toolbar, clearDone } from './editor.js'
 import { createSecret, unlockSecret } from './private.js'
-import { settings, syncDialog } from './settings.js'
+import { settings, syncDialog, fontDialog } from './settings.js'
 
 const root = $('#workspace')
 const query = $('#query')
@@ -367,6 +367,7 @@ function more(el, note) {
     [note.favorite ? '取消收藏' : '收藏笔记', 'Star', () => toggle(note, 'favorite')],
     ['移动到', 'FolderInput', () => move(el, note)],
     ['编辑标签', 'Tag', () => tagMenu(el, note)],
+    !note.secret && ['笔记字体大小', 'Type', fontDialog],
     !note.secret && [note.cover ? '移除封面' : '添加封面', note.cover ? 'ImageOff' : 'Image', () => toggle(note, 'cover')],
     !note.secret && ['创建副本', 'Copy', () => create('normal', {
       title: `${note.title || '无标题笔记'} - 副本`, content: structuredClone(note.content),

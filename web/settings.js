@@ -63,11 +63,52 @@ export function syncDialog() {
   }
 }
 
+const sizeKey = 'shiye.fontSize'
+const savedSize = Number(localStorage.getItem(sizeKey))
+let fontSize = Number.isInteger(savedSize) && savedSize >= 12 && savedSize <= 32 ? savedSize : 16
+function previewSize(size) {
+  document.documentElement.style.setProperty('--note-size', `${size}px`)
+}
+previewSize(fontSize)
+
+export function fontDialog() {
+  const form = modal('笔记字体大小', `
+    <div id="font-preview">拾页笔记 Aa 123</div>
+    <div class="font-controls">
+      <button type="button" class="icon-button" id="smaller" aria-label="减小字号" title="减小字号">${icon('Minus')}</button>
+      <input type="range" name="size" aria-label="正文字号" min="12" max="32" value="${fontSize}">
+      <button type="button" class="icon-button" id="larger" aria-label="增大字号" title="增大字号">${icon('Plus')}</button>
+      <output></output>
+    </div>`, {
+    extra: '<button type="button" class="link" id="default-size">恢复默认</button>',
+    label: '保存',
+    onClose: () => previewSize(fontSize),
+    submit: ({ size }) => {
+      localStorage.setItem(sizeKey, size)
+      fontSize = Number(size)
+    },
+  })
+  const input = form.elements.size
+  function update(size) {
+    input.value = size
+    previewSize(input.value)
+    form.querySelector('output').value = `${input.value} px`
+    form.querySelector('#smaller').disabled = input.value === input.min
+    form.querySelector('#larger').disabled = input.value === input.max
+  }
+  input.oninput = () => update(input.value)
+  form.querySelector('#smaller').onclick = () => update(input.valueAsNumber - 1)
+  form.querySelector('#larger').onclick = () => update(input.valueAsNumber + 1)
+  form.querySelector('#default-size').onclick = () => update(16)
+  update(fontSize)
+}
+
 export function settings(refresh) {
-  modal('设置', `${row('devices', 'Cloud', '设备同步')}${row('export', 'Download', '导出本地备份')}${row('import', 'Upload', '恢复本地备份')}
+  modal('设置', `${row('font-size', 'Type', '笔记字体大小')}${row('devices', 'Cloud', '设备同步')}${row('export', 'Download', '导出本地备份')}${row('import', 'Upload', '恢复本地备份')}
     <input id="choose" type="file" accept=".json,application/json" hidden>
     ${book.notes.some(n => n.sample) ? row('samples', 'Eraser', '移除未编辑的示例笔记') : ''}
     <p class="fine">拾页笔记 1.0 · ${sync ? '已连接同步' : '本地存储'} · ${(new Blob([JSON.stringify(book)]).size / 1024).toFixed(1)} KB</p>`)
+  document.querySelector('#font-size').onclick = fontDialog
   document.querySelector('#devices').onclick = syncDialog
   document.querySelector('#export').onclick = () => ask('导出备份', '普通笔记按明文导出，私密正文仍为密文。备份不包含同步码。', '导出', backup)
   const choose = document.querySelector('#choose')
