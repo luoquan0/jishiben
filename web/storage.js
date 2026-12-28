@@ -1,21 +1,24 @@
 import { makeCode, syncKeys } from './crypto.js'
 import { starterBook, validateBook, purgeExpired, uid } from './model.js'
 
-const storageKey = 'shiye.book.v1'
-const read = () => JSON.parse(localStorage.getItem(storageKey) || 'null')
-const initial = read()
-export let book = initial ? validateBook(initial.book) : starterBook()
-export let sync = initial?.sync || null
-let version = initial?.version
+import { saveRecord, listen, configure } from './vault.js'
+
+export let book, sync
+let version
 let timer, busy = false
 let refresh = () => {}, status = () => {}
 export let conflict = false
 export let unsaved = false
 
+export async function setPassword(data, form) {
+  if (unsaved || busy) throw Error('请先保存笔记并等待同步结束')
+  const updated = await configure(data, form, version)
+  if (updated) version = updated
+}
+
 function persist(nextBook, nextSync) {
-  if (read()?.version !== version) throw Error('其他窗口修改了笔记，请先导出备份，再刷新页面')
   const next = uid()
-  localStorage.setItem(storageKey, JSON.stringify({ book: nextBook, sync: nextSync, version: next }))
+  saveRecord({ book: nextBook, sync: nextSync, version: next }, version)
   book = nextBook
   sync = nextSync
   version = next
@@ -38,14 +41,15 @@ export function save() {
   return true
 }
 
-export function watch(onRefresh, onStatus) {
+export function watch(initial, onRefresh, onStatus) {
+  book = initial ? validateBook(initial.book) : starterBook()
+  sync = initial?.sync || null
+  version = initial?.version
   refresh = onRefresh
   status = onStatus
   if (purgeExpired(book) || !initial) save()
-  addEventListener('storage', event => {
-    if (event.key !== storageKey || unsaved) return
-    const latest = read()
-    if (!latest || version === latest.version) return
+  listen(latest => {
+    if (unsaved || version === latest.version) return
     const changed = JSON.stringify(book) !== JSON.stringify(latest.book)
     if (changed) book = validateBook(latest.book)
     version = latest.version

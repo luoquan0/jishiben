@@ -4,7 +4,8 @@ import { uid, checklist, daily, newNote, documentOf, paragraph, summary } from '
 import { book, save, watch, sync, unsaved, conflict } from './storage.js'
 import { makeEditor, toolbar, clearDone } from './editor.js'
 import { createSecret, unlockSecret } from './private.js'
-import { settings, syncDialog, fontDialog } from './settings.js'
+import { settings, syncDialog, fontDialog, lock } from './settings.js'
+import { enabled, openVault } from './vault.js'
 
 const root = $('#workspace')
 const query = $('#query')
@@ -421,6 +422,7 @@ const actions = {
     ['私密笔记', 'LockKeyhole', () => create('private')],
   ]),
   settings: () => settings(refresh),
+  lock,
   sync: syncDialog,
   theme: () => theme(!document.documentElement.classList.contains('dark')),
   density: () => compact(!root.classList.contains('compact')),
@@ -505,7 +507,7 @@ $('#nav').oncontextmenu = e => {
   }
 }
 document.addEventListener('keydown', e => {
-  if ($('#dialog').open || e.isComposing) return
+  if (root.hidden || $('#dialog').open || e.isComposing) return
   if (e.key === 'Escape') {
     closeMenu()
     if (root.classList.contains('focused')) focusMode()
@@ -543,8 +545,41 @@ for (const el of document.querySelectorAll('[data-icon]')) {
 }
 theme(localStorage.getItem('shiye.theme') === 'dark')
 compact(localStorage.getItem('shiye.compact') === 'true')
-watch(() => { batch = null; closeMenu(); closeDialog(); refresh() }, status)
-refresh()
-handleLaunch()
-addEventListener('hashchange', handleLaunch)
+function login(unlock) {
+  const screen = $('#login')
+  const form = $('#login form')
+  const submit = form.querySelector('button')
+  const error = form.querySelector('.error')
+  screen.hidden = false
+  form.elements.pass.focus()
+  return new Promise(resolve => {
+    form.onsubmit = async e => {
+      e.preventDefault()
+      if (submit.disabled) return
+      submit.disabled = true
+      error.hidden = true
+      try {
+        const record = await unlock(form.elements.pass.value, form.elements.trust.checked)
+        form.reset()
+        screen.hidden = true
+        resolve(record)
+      } catch (err) {
+        error.textContent = err.message
+        error.hidden = false
+        form.elements.pass.select()
+      } finally { submit.disabled = false }
+    }
+  })
+}
+openVault(login).then(initial => {
+  watch(initial, () => { batch = null; closeMenu(); closeDialog(); refresh() }, status)
+  $('[data-action=lock]').hidden = !enabled()
+  root.hidden = false
+  refresh()
+  handleLaunch()
+  addEventListener('hashchange', handleLaunch)
+}).catch(() => {
+  $('#login').hidden = false
+  $('#login form').textContent = '无法打开本地笔记。请检查浏览器存储权限并刷新，不要清除站点数据。'
+})
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

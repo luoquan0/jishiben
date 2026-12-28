@@ -13,7 +13,17 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <div id="workspace">
+  <section id="login" hidden>
+    <form>
+      <img src="/mark.svg" width="48" height="48" alt="">
+      <h1>拾页笔记</h1>
+      <label>启动密码<input type="password" name="pass" required autocomplete="current-password" placeholder="请输入启动密码"></label>
+      <label class="trust"><input type="checkbox" name="trust" checked>记住此设备</label>
+      <p class="error" role="alert" hidden></p>
+      <button class="primary" type="submit">登录</button>
+    </form>
+  </section>
+  <div id="workspace" hidden>
     <div id="shade" data-action="nav"></div>
     <aside id="sidebar" aria-label="笔记导航">
       <header class="brand">
@@ -28,6 +38,7 @@
       <nav id="nav"></nav>
       <footer class="side-footer">
         <button data-action="settings"><i data-icon="Settings"></i>设置</button>
+        <button data-action="lock" hidden class="icon-button" aria-label="锁定并忘记此设备" data-icon="LockKeyhole"></button>
         <button data-action="sync" class="icon-button" aria-label="设备同步" data-icon="Cloud"></button>
         <button data-action="theme" class="icon-button" aria-label="深色模式" data-icon="Moon"></button>
       </footer>

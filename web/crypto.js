@@ -2,13 +2,13 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const bytes = n => crypto.getRandomValues(new Uint8Array(n))
 
-function encode(buffer) {
+export function encode(buffer) {
   let str = ''
   for (let i = 0; i < buffer.length; i += 16384) str += String.fromCharCode(...buffer.subarray(i, i + 16384))
   return btoa(str).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
 
-function decode(str) {
+export function decode(str) {
   return Uint8Array.from(atob(str.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
 }
 
@@ -25,7 +25,7 @@ async function passKey(pass, salt) {
   )
 }
 
-async function seal(key, content, context) {
+export async function seal(key, content, context) {
   const iv = bytes(12)
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: encoder.encode(context) }, key, encoder.encode(JSON.stringify(content)),
@@ -36,7 +36,7 @@ async function seal(key, content, context) {
   return out
 }
 
-async function unseal(key, packed, context) {
+export async function unseal(key, packed, context) {
   const plaintext = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: packed.slice(0, 12), additionalData: encoder.encode(context) }, key, packed.slice(12),
   )

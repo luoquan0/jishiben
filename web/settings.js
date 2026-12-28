@@ -1,6 +1,7 @@
 import { ask, modal, closeDialog, download, notify } from './ui.js'
 import { icon } from './icons.js'
-import { book, connect, sync, synchronize, conflict, replaceLocal, save } from './storage.js'
+import { book, connect, sync, synchronize, conflict, replaceLocal, save, unsaved, setPassword } from './storage.js'
+import { enabled, remembered, lockNow } from './vault.js'
 import { validateBook, purgeExpired } from './model.js'
 
 function backup() {
@@ -103,12 +104,45 @@ export function fontDialog() {
   update(fontSize)
 }
 
+function passwordSettings(disable) {
+  const title = disable ? '关闭启动密码' : enabled() ? '修改启动密码' : '开启启动密码'
+  modal(title, `
+    ${enabled() ? '<label>当前密码<input type="password" name="current" required autocomplete="current-password"></label>' : ''}
+    ${disable ? '<p>关闭后，本浏览器的普通笔记和同步码将不再受启动密码加密保护。</p>' : `
+      <label>新密码<input type="password" name="pass" required minlength="10" autocomplete="new-password" placeholder="至少 10 个字符"></label>
+      <label>确认密码<input type="password" name="repeat" required autocomplete="new-password"></label>
+      <label class="trust"><input type="checkbox" name="trust" ${!enabled() || remembered() ? 'checked' : ''}>记住此设备</label>
+      <p>仅保护当前浏览器。忘记密码且设备未记住登录时，无法恢复本地笔记。请先备份。</p>`}`, {
+    label: disable ? '关闭保护' : '保存', danger: disable,
+    submit: async (data, form) => {
+      await setPassword(data, form)
+      if (!form.isConnected) return
+      document.querySelector('[data-action=lock]').hidden = !enabled()
+      notify(disable ? '已关闭启动密码' : '启动密码已保存')
+    },
+  })
+}
+
+export function lock() {
+  if (unsaved) return notify('存在未保存的笔记，请先保存')
+  closeDialog()
+  lockNow()
+}
+
 export function settings(refresh) {
-  modal('设置', `${row('font-size', 'Type', '笔记字体大小')}${row('devices', 'Cloud', '设备同步')}${row('export', 'Download', '导出本地备份')}${row('import', 'Upload', '恢复本地备份')}
+  modal('设置', `<label class="setting-row">${icon('LockKeyhole')}启动密码<span class="spacer"></span>
+      <input type="checkbox" role="switch" id="startup" ${enabled() ? 'checked' : ''}></label>
+    ${enabled() ? row('change-pass', 'KeyRound', '修改启动密码') + row('lock-now', 'LockKeyhole', remembered() ? '锁定并忘记此设备' : '立即锁定') : ''}
+    ${row('font-size', 'Type', '笔记字体大小')}${row('devices', 'Cloud', '设备同步')}${row('export', 'Download', '导出本地备份')}${row('import', 'Upload', '恢复本地备份')}
     <input id="choose" type="file" accept=".json,application/json" hidden>
     ${book.notes.some(n => n.sample) ? row('samples', 'Eraser', '移除未编辑的示例笔记') : ''}
     <p class="fine">拾页笔记 1.0 · ${sync ? '已连接同步' : '本地存储'} · ${(new Blob([JSON.stringify(book)]).size / 1024).toFixed(1)} KB</p>`)
   document.querySelector('#font-size').onclick = fontDialog
+  document.querySelector('#startup').onchange = () => passwordSettings(enabled())
+  if (enabled()) {
+    document.querySelector('#change-pass').onclick = () => passwordSettings(false)
+    document.querySelector('#lock-now').onclick = lock
+  }
   document.querySelector('#devices').onclick = syncDialog
   document.querySelector('#export').onclick = () => ask('导出备份', '普通笔记按明文导出，私密正文仍为密文。备份不包含同步码。', '导出', backup)
   const choose = document.querySelector('#choose')
