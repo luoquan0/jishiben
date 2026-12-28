@@ -18,7 +18,8 @@ try {
   const [output] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(8000) })
   const url = output.toString().match(/http:\/\/127.0.0.1:\d+/)[0]
   assert.equal((await fetch(url + '/healthz')).status, 200)
-  browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined })
+  const channel = process.env.SHIYE_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined)
+  browser = await chromium.launch({ channel })
   const page = await browser.newPage()
   page.setDefaultTimeout(4800)
   page.on('pageerror', err => { console.error(err); errors.push(err.message) })

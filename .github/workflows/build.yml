@@ -30,7 +30,14 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Prepare browser for Playwright
+        run: |
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "SHIYE_BROWSER_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
       - run: pnpm run e2e
       - run: pnpm run package
       - uses: actions/upload-artifact@v7
