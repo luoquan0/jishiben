@@ -221,9 +221,11 @@ try {
         create: async v => { window.opened = v.url },
       },
     }
-    Object.assign(window.chrome, api)
+    // Headless Chromium may not expose the extension namespace on file pages.
+    Object.assign(window.chrome ??= {}, api)
   })
   await popup.goto(pathToFileURL(resolve('out/extension/popup.html')).href)
+  await popup.locator('#settings svg').waitFor()
   await popup.locator('#settings').click()
   await popup.locator('input').fill(url)
   await popup.locator('form button').click()
