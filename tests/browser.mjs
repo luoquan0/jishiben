@@ -1,7 +1,8 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +13,7 @@ execFileSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', binary, '.'])
 const dir = await mkdtemp('out/test-data-')
 const server = spawn(binary, ['-open=false', '-listen', '127.0.0.1:0', '-data', dir], { windowsHide: true })
 server.stderr.pipe(process.stderr)
-let browser
+let browser, sharedServer
 const errors = []
 try {
   const [output] = await once(server.stdout, 'data', { signal: AbortSignal.timeout(8000) })
@@ -338,7 +339,55 @@ try {
   assert.equal(await target.locator('.snippet-title').filter({ hasText: '每日清单' }).count(), 1)
   assert.deepEqual(errors, [])
   console.log('Extension popup (mock Chrome API), web clip and daily shortcut OK')
+  const sharedDir = await mkdtemp('out/test-shared-')
+  const setup = 'test-only-setup'
+  await writeFile(`${sharedDir}/shared.setup`, createHash('sha256').update(setup).digest('hex'))
+  sharedServer = spawn(binary, ['-open=false', '-listen', '127.0.0.1:0', '-data', sharedDir], { windowsHide: true })
+  sharedServer.stderr.pipe(process.stderr)
+  const [address] = await once(sharedServer.stdout, 'data', { signal: AbortSignal.timeout(8000) })
+  const base = address.toString().match(/http:\/\/127.0.0.1:\d+/)[0]
+  const desktop = await browser.newPage()
+  const phone = await browser.newPage({ viewport: { width: 360, height: 760 } })
+  for (const client of [desktop, phone]) {
+    client.setDefaultTimeout(12000)
+    client.on('pageerror', err => errors.push(err.message))
+  }
+  await desktop.goto(base + '/?local=1')
+  await desktop.locator('#title').fill('本机旧数据')
+  await desktop.goto(base)
+  const signIn = async (client, pass) => {
+    await client.locator('#login [name=pass]').fill(pass)
+    await client.locator('#login button').click()
+  }
+  await desktop.locator('[name=setup]').fill('incorrect')
+  await desktop.locator('[name=repeat]').fill(startup)
+  await signIn(desktop, startup)
+  await desktop.locator('#login .error').waitFor()
+  await desktop.locator('[name=setup]').fill(setup)
+  await signIn(desktop, startup)
+  await desktop.locator('#workspace').waitFor()
+  assert.equal(await desktop.locator('.snippet').count(), 0)
+  const uploaded = desktop.waitForResponse(r => r.request().method() === 'PUT' && r.status() === 204)
+  await desktop.locator('#sidebar [data-action=new]').click()
+  await desktop.locator('#title').fill('电脑共享笔记')
+  await uploaded
+  await phone.goto(base)
+  await signIn(phone, 'incorrect-password')
+  await phone.locator('#login .error').waitFor()
+  await signIn(phone, startup)
+  await phone.getByText('电脑共享笔记', { exact: true }).click()
+  await phone.locator('#title').fill('手机自动同步')
+  await desktop.getByText('手机自动同步', { exact: true }).waitFor()
+  await desktop.reload()
+  await desktop.getByText('手机自动同步', { exact: true }).waitFor()
+  await desktop.goto(base + '/?local=1')
+  assert.equal(await desktop.locator('#title').inputValue(), '本机旧数据')
+  assert.equal((await fetch(base + '/api/sync', { headers: { Authorization: 'Bearer ' + '00'.repeat(32) } })).status, 401)
+  assert.equal((await readdir(sharedDir)).filter(f => f.endsWith('.bin')).length, 1)
+  assert.deepEqual(errors, [])
+  console.log('Shared setup, isolation, password login, two-device sync and remembered access OK')
 } finally {
+  sharedServer?.kill()
   await browser?.close()
   server.kill()
 }

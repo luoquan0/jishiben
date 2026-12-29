@@ -2,7 +2,9 @@ import { gcm } from '@noble/ciphers/aes.js'
 import { encode, decode, seal, unseal, protect, reveal, makeCode } from './crypto.js'
 import { uid } from './model.js'
 
-const name = 'shiye.book.v1'
+export const legacy = document.body.hasAttribute('data-shared') && new URLSearchParams(location.search).get('local') === '1'
+export const shared = document.body.hasAttribute('data-shared') && !legacy
+const name = shared ? 'shiye.shared.v1' : 'shiye.book.v1'
 const context = 'shiye-local-v1'
 const encoder = new TextEncoder()
 const read = () => JSON.parse(localStorage.getItem(name) || 'null')
@@ -72,8 +74,25 @@ export function listen(onChange) {
   addEventListener('pageshow', e => { if (e.persisted) check() })
 }
 
-export async function openVault(login) {
+export async function openVault(login, join) {
   const record = read()
+  if (shared && !record) {
+    const response = await fetch('/api/shared', { cache: 'no-store', redirect: 'error' })
+    if (!response.ok) throw Error('无法连接共享笔记本')
+    const wrapped = response.status === 204 ? null : await response.json()
+    return login(async (pass, trust, setup) => {
+      const initial = await join(wrapped, pass, setup)
+      const code = makeCode()
+      const next = { session: uid(), wrapped: await protect(pass, code, context), device: trust ? await remember(code) : undefined }
+      if (read()) throw Error('其他窗口已登录，请刷新')
+      const secret = decode(code)
+      write(initial, next, secret)
+      gate = next
+      key = secret
+      return initial
+    }, !wrapped)
+  }
+  if (shared && !record.gate) throw Error('共享缓存异常')
   if (!record?.gate) return record
   gate = record.gate
   if (gate.device) {

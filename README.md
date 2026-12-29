@@ -32,6 +32,8 @@ Windows/Linux 是使用系统浏览器界面的便携程序，不内置 Chromium
 
 ## 自托管
 
+**单一共享库模式**：运行 `node scripts/shared-setup.mjs`，仅将 `out/shared.setup`（校验值）放到服务的 `-data` 目录，重启服务。首次在网页输入 `out/shared-setup.txt` 中的一次性设置码并设定共享密码。请勿上传设置码。初始化后所有设备访问同一地址，用共享密码登录同一份空白起始库，无需同步码。浏览器记住登录，侧栏锁定可清除记住状态。加密快照及 `shared.json` 需一起备份；忘记密码无法由服务器恢复。不要删除或替换共享库文件。该模式不开放另建同步库、断开或用本地备份覆盖服务器；同设备旧笔记在 `/?local=1`，不会自动导入。未配置共享模式的便携版仍沿用上面的本地优先流程。
+
 若已有 HTTPS 反向代理，在本机运行 `./shiye-linux-amd64 -open=false -data ./data`，代理整个根路径到 `127.0.0.1:18632`，保留 `Authorization`、`ETag`、`If-Match`、`If-None-Match`，允许至少 4 MiB 请求。不要缓存 `/api/`。一个数据目录只运行一个进程。
 
 直接提供 HTTPS：

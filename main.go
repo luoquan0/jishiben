@@ -118,13 +118,30 @@ func openWindow(location string) {
 func handler(dir string) http.Handler {
 	mux := http.NewServeMux()
 	snapshots := &store{dir: dir, slots: make(chan struct{}, 3)}
+	snapshots.shared = sharedMode(dir)
+	if snapshots.shared {
+		mux.HandleFunc("GET /api/shared", snapshots.sharedBook)
+		mux.HandleFunc("POST /api/shared", snapshots.sharedBook)
+	}
 	mux.Handle("GET /api/sync", snapshots)
 	mux.Handle("PUT /api/sync", snapshots)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Shiye", "1")
 		io.WriteString(w, "ok\n")
 	})
-	mux.HandleFunc("GET /", static)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if snapshots.shared && (r.URL.Path == "/" || r.URL.Path == "/index.html") {
+			html, err := files.ReadFile("dist/index.html")
+			if err != nil {
+				http.Error(w, "missing index", 500)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, strings.Replace(string(html), "<body>", "<body data-shared>", 1))
+			return
+		}
+		static(w, r)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

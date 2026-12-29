@@ -1,7 +1,7 @@
-import { makeCode, syncKeys } from './crypto.js'
+import { makeCode, syncKeys, protect, reveal } from './crypto.js'
 import { starterBook, validateBook, purgeExpired, uid } from './model.js'
 
-import { saveRecord, listen, configure } from './vault.js'
+import { saveRecord, listen, configure, shared, legacy } from './vault.js'
 
 export let book, sync
 let version
@@ -36,12 +36,12 @@ export function save() {
   status(conflict ? '同步冲突' : sync ? '待同步' : '已保存')
   if (sync && !conflict) {
     clearTimeout(timer)
-    timer = setTimeout(background, 1200)
+    timer = setTimeout(background, shared ? 450 : 1200)
   }
   return true
 }
 
-export function watch(initial, onRefresh, onStatus) {
+export async function watch(initial, onRefresh, onStatus) {
   book = initial ? validateBook(initial.book) : starterBook()
   sync = initial?.sync || null
   version = initial?.version
@@ -63,13 +63,14 @@ export function watch(initial, onRefresh, onStatus) {
   })
   addEventListener('online', background)
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) background()
+    if (!document.hidden || shared && sync?.dirty) background()
   })
   setInterval(() => {
     if (purgeExpired(book)) { save(); refresh() }
     if (!document.hidden) background()
-  }, 20000)
-  background()
+  }, shared ? 4000 : 20000)
+  if (shared && navigator.onLine) await background()
+  else background()
 }
 
 async function request(keys, method, etag, body) {
@@ -80,7 +81,7 @@ async function request(keys, method, etag, body) {
     else headers['If-None-Match'] = '*'
   } else if (etag) headers['If-None-Match'] = etag
   const response = await fetch('/api/sync', {
-    method, headers, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+    method, headers, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(shared && method === 'GET' ? 5000 : 15000),
   })
   if (response.status === 304) return null
   const errors = { 404: '未找到笔记本，请核对服务地址和同步码', 412: '存在同步冲突', 413: '超过 4 MiB 同步上限', 507: '服务端容量已满' }
@@ -90,6 +91,26 @@ async function request(keys, method, etag, body) {
   if (method === 'PUT') return { tag }
   const remote = validateBook(await keys.unlock(new Uint8Array(await response.arrayBuffer())))
   return { tag, remote }
+}
+
+export async function joinShared(wrapped, pass, setup) {
+  const scope = 'shared-notebook-v1'
+  const code = wrapped ? await reveal(pass, wrapped, scope) : makeCode()
+  const keys = await syncKeys(code)
+  if (!wrapped) {
+    const header = await protect(pass, code, scope)
+    const response = await fetch('/api/shared', {
+      method: 'POST', redirect: 'error', headers: {
+        'X-Setup-Code': setup.trim(), 'X-Book-Token': keys.token,
+        'X-Salt': header.salt, 'X-Wrapped': header.data,
+      },
+      body: await keys.lock({ format: 1, folders: [], tags: [], notes: [] }),
+    })
+    if (response.status === 403) throw Error('设置码不正确')
+    if (!response.ok) throw Error('无法初始化，请刷新检查共享库状态')
+  }
+  const { remote, tag } = await request(keys, 'GET')
+  return { book: remote, sync: { code, tag, dirty: false }, version: uid() }
 }
 
 export async function connect(code = '') {
@@ -111,6 +132,7 @@ export async function connect(code = '') {
 }
 
 export function replaceLocal(next) {
+  if (shared) throw Error('共享库不能用本地备份覆盖')
   persist(validateBook(next), null)
   conflict = false
   refresh()
@@ -118,6 +140,7 @@ export function replaceLocal(next) {
 }
 
 export async function synchronize(force = '') {
+  if (legacy) return
   if (busy || !sync || unsaved || (conflict && !force)) return
   busy = true
   const before = sync
@@ -127,7 +150,7 @@ export async function synchronize(force = '') {
     if (rev !== version) return
     if (before.dirty && force !== 'pull') {
       let tag = before.tag
-      if (force === 'push') tag = (await request(keys, 'GET')).tag
+      if (force === 'push' && !shared) tag = (await request(keys, 'GET')).tag
       if (rev !== version) return
       const result = await request(keys, 'PUT', tag, await keys.lock(book))
       if (sync?.code !== before.code || sync.tag !== before.tag) return
@@ -150,7 +173,7 @@ export async function synchronize(force = '') {
   } finally { busy = false }
 }
 function background() {
-  if (!sync) return
+  if (!sync || legacy) return
   if (!navigator.onLine) return status('离线保存')
-  synchronize().catch(() => {})
+  return synchronize().catch(() => {})
 }

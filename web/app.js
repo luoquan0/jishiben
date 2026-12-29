@@ -1,11 +1,11 @@
 import { $, menu, closeMenu, closeDialog, modal, ask, download, notify } from './ui.js'
 import { button, icon, escape } from './icons.js'
 import { uid, checklist, daily, newNote, documentOf, paragraph, summary } from './model.js'
-import { book, save, watch, sync, unsaved, conflict } from './storage.js'
+import { book, save, watch, sync, unsaved, conflict, joinShared } from './storage.js'
 import { makeEditor, toolbar, clearDone } from './editor.js'
 import { createSecret, unlockSecret } from './private.js'
 import { settings, syncDialog, fontDialog, lock } from './settings.js'
-import { enabled, openVault } from './vault.js'
+import { enabled, openVault, shared, legacy } from './vault.js'
 
 const root = $('#workspace')
 const query = $('#query')
@@ -545,13 +545,29 @@ for (const el of document.querySelectorAll('[data-icon]')) {
 }
 theme(localStorage.getItem('shiye.theme') === 'dark')
 compact(localStorage.getItem('shiye.compact') === 'true')
-function login(unlock) {
+function login(unlock, setup = false) {
   const screen = $('#login')
   const form = $('#login form')
   const submit = form.querySelector('button')
   const error = form.querySelector('.error')
+  if (shared) {
+    form.querySelector('h1').textContent = setup ? '初始化共享笔记本' : '拾页 · 共享笔记本'
+    form.elements.pass.parentElement.firstChild.textContent = '共享密码'
+    form.elements.pass.placeholder = setup ? '请设置至少 10 个字符' : '请输入共享密码'
+    if (setup) {
+      form.elements.pass.autocomplete = 'new-password'
+      form.elements.pass.minLength = 10
+      form.elements.pass.parentElement.insertAdjacentHTML('beforebegin',
+        '<label>一次性设置码<input name="setup" type="password" required autocomplete="off"></label>')
+      form.elements.pass.parentElement.insertAdjacentHTML('afterend',
+        '<label>确认共享密码<input name="repeat" type="password" required autocomplete="new-password"></label><p>请保存好共享密码，遗忘后无法找回。</p>')
+      submit.textContent = '创建空白共享笔记本'
+    }
+    form.insertAdjacentHTML('beforeend', '<a href="/?local=1">查看此浏览器的旧笔记</a>')
+  }
   screen.hidden = false
-  form.elements.pass.focus()
+  const firstField = form.elements.setup || form.elements.pass
+  firstField.focus()
   return new Promise(resolve => {
     form.onsubmit = async e => {
       e.preventDefault()
@@ -559,7 +575,8 @@ function login(unlock) {
       submit.disabled = true
       error.hidden = true
       try {
-        const record = await unlock(form.elements.pass.value, form.elements.trust.checked)
+        if (setup && form.elements.pass.value !== form.elements.repeat.value) throw Error('两次密码不一致')
+        const record = await unlock(form.elements.pass.value, form.elements.trust.checked, form.elements.setup?.value)
         form.reset()
         screen.hidden = true
         resolve(record)
@@ -571,8 +588,16 @@ function login(unlock) {
     }
   })
 }
-openVault(login).then(initial => {
-  watch(initial, () => { batch = null; closeMenu(); closeDialog(); refresh() }, status)
+openVault(login, joinShared).then(async initial => {
+  if (shared && !initial?.sync?.code) throw Error('共享配置异常')
+  if (legacy) $('.brand strong').textContent = '本机旧笔记'
+  if (shared) statusText = '检查同步中'
+  await watch(initial, () => {
+    batch = null
+    closeMenu()
+    closeDialog()
+    if (!root.hidden) refresh()
+  }, status)
   $('[data-action=lock]').hidden = !enabled()
   root.hidden = false
   refresh()
@@ -580,6 +605,6 @@ openVault(login).then(initial => {
   addEventListener('hashchange', handleLaunch)
 }).catch(() => {
   $('#login').hidden = false
-  $('#login form').textContent = '无法打开本地笔记。请检查浏览器存储权限并刷新，不要清除站点数据。'
+  $('#login form').textContent = '无法打开笔记。请检查网络和浏览器存储权限并刷新，不要清除站点数据。'
 })
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

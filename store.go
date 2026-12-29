@@ -19,9 +19,10 @@ const maxBooks = 48
 // Each random bearer capability addresses one opaque, encrypted snapshot.
 // Writes use compare-and-swap; a stale device cannot overwrite newer notes.
 type store struct {
-	dir   string
-	slots chan struct{}
-	mu    sync.Mutex
+	shared bool
+	dir    string
+	slots  chan struct{}
+	mu     sync.Mutex
 }
 
 func (s *store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +63,10 @@ func (s *store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Join(s.dir, fmt.Sprintf("%x.bin", sha256.Sum256(token)))
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.shared && !s.authorized(token) {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
 	current, err := os.ReadFile(name)
 	missing := errors.Is(err, os.ErrNotExist)
 	if err != nil && !missing {
@@ -84,6 +89,10 @@ func (s *store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if missing {
+		if s.shared {
+			http.Error(w, "shared snapshot missing", 409)
+			return
+		}
 		if r.Header.Get("If-None-Match") != "*" {
 			http.Error(w, "missing", 412)
 			return

@@ -1,7 +1,7 @@
 import { ask, modal, closeDialog, download, notify } from './ui.js'
 import { icon } from './icons.js'
 import { book, connect, sync, synchronize, conflict, replaceLocal, save, unsaved, setPassword } from './storage.js'
-import { enabled, remembered, lockNow } from './vault.js'
+import { enabled, remembered, lockNow, shared, legacy } from './vault.js'
 import { validateBook, purgeExpired } from './model.js'
 
 function backup() {
@@ -30,6 +30,15 @@ function resolve(mode) {
   }, true)
 }
 export function syncDialog() {
+  if (legacy) return notify('本机旧笔记不参与共享同步')
+  if (shared && conflict) return resolve('pull')
+  if (shared) {
+    modal('共享笔记本', `<p>${sync.dirty ? '有本地修改待上传' : '已连接共享笔记本'}</p>${row('now', 'RefreshCw', '立即同步')}`)
+    document.querySelector('#now').onclick = async () => {
+      try { await synchronize(); closeDialog() } catch (err) { notify(err.message) }
+    }
+    return
+  }
   if (conflict) {
     modal('同步冲突', `<p>本地和云端都有新内容。请选择需要保留的版本。</p>
       ${row('pull', 'Download', '使用云端版本')}${row('push', 'Upload', '保留本地版本')}`)
@@ -130,13 +139,24 @@ export function lock() {
 }
 
 export function settings(refresh) {
+  if (shared) {
+    modal('共享笔记本', `${row('lock-now', 'LockKeyhole', remembered() ? '锁定并忘记此设备' : '立即锁定')}
+      ${row('font-size', 'Type', '笔记字体大小')}${row('devices', 'Cloud', '设备同步')}
+      ${row('export', 'Download', '导出备份')}<a href="/?local=1">查看此浏览器的旧笔记</a>`)
+    document.querySelector('#lock-now').onclick = lock
+    document.querySelector('#font-size').onclick = fontDialog
+    document.querySelector('#devices').onclick = syncDialog
+    document.querySelector('#export').onclick = () => ask('导出备份', '普通笔记按明文导出，私密正文仍为密文。', '导出', backup)
+    return
+  }
   modal('设置', `<label class="setting-row">${icon('LockKeyhole')}启动密码<span class="spacer"></span>
       <input type="checkbox" role="switch" id="startup" ${enabled() ? 'checked' : ''}></label>
     ${enabled() ? row('change-pass', 'KeyRound', '修改启动密码') + row('lock-now', 'LockKeyhole', remembered() ? '锁定并忘记此设备' : '立即锁定') : ''}
     ${row('font-size', 'Type', '笔记字体大小')}${row('devices', 'Cloud', '设备同步')}${row('export', 'Download', '导出本地备份')}${row('import', 'Upload', '恢复本地备份')}
     <input id="choose" type="file" accept=".json,application/json" hidden>
     ${book.notes.some(n => n.sample) ? row('samples', 'Eraser', '移除未编辑的示例笔记') : ''}
-    <p class="fine">拾页笔记 1.0 · ${sync ? '已连接同步' : '本地存储'} · ${(new Blob([JSON.stringify(book)]).size / 1024).toFixed(1)} KB</p>`)
+    ${legacy ? '<a href="/">返回共享笔记本</a>' : ''}
+    <p class="fine">拾页笔记 1.0 · ${sync && !legacy ? '已连接同步' : '本地存储'} · ${(new Blob([JSON.stringify(book)]).size / 1024).toFixed(1)} KB</p>`)
   document.querySelector('#font-size').onclick = fontDialog
   document.querySelector('#startup').onchange = () => passwordSettings(enabled())
   if (enabled()) {
